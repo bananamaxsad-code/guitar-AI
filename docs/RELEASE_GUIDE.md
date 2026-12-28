@@ -48,23 +48,22 @@ adb shell am start -W -n studio.guitarai.guitar_ai/.MainActivity
 
 Без `android/key.properties` Gradle применяет ключ отладки. Такие APK предназначены для испытаний. Для магазина создайте и сохраните собственный ключ согласно [руководству Flutter](https://docs.flutter.dev/deployment/android). Укажите локально в `android/key.properties` свойства `storeFile` (абсолютный путь или путь от каталога android), `storePassword`, `keyAlias` и `keyPassword`. Не добавляйте файл, ключ и пароли в Git. Соберите `flutter build appbundle --release` и проверьте подпись. Перед переходом на другую подпись экспортируйте прогресс. Для Android пакеты с несовместимыми подписями не являются обновлением друг друга.
 
-## Необязательная конфигурация сервера
+## Аккаунты и облачный тренер
 
-По умолчанию ничего развёртывать не требуется. Для отдельного тестового проекта выполните следующие действия.
-
-1. В Supabase включите [анонимный вход](https://supabase.com/docs/guides/auth/auth-anonymous), настройте защиту от автоматических регистраций. В SQL Editor последовательно примените [001_initial.sql](../supabase/migrations/001_initial.sql) и [002_session_integrity.sql](../supabase/migrations/002_session_integrity.sql) на новой базе. Проверьте [политики RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) с двумя разными пользователями.
-2. Создайте приватный файл секретов вне репозитория. Добавьте в него серверный `OPENAI_API_KEY` и при необходимости `OPENAI_REALTIME_MODEL` с именем доступной модели. Убедитесь, что у Edge Function есть серверные переменные `SUPABASE_URL` и `SUPABASE_SERVICE_ROLE_KEY`. Сервисный ключ никогда не передаётся приложению.
-3. Установите [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started). Выполните команды ниже, подставив идентификатор проекта и путь к приватному файлу. Флаг `--no-verify-jwt` передаёт проверку токена обработчику `auth.getUser`. Не отключайте эту проверку в функции. Проверьте ответы 401 при отсутствии заголовка Authorization и 405 для GET.
+1. Создайте проект Supabase в своей организации. Получите HTTPS URL и ключ `sb_publishable_` в настройках API. Примените миграции 001 и 002 с помощью CLI.
+2. В Authentication включите регистрацию по email и подтверждение email. В шаблоны **Confirm signup** и **Magic link** вставьте [HTML с кодом](../supabase/templates/email-code.html). Для писем на адреса вне команды Supabase подключите [свой SMTP](https://supabase.com/docs/guides/auth/auth-smtp).
+3. В Edge Functions → Secrets добавьте `OPENAI_API_KEY` и при необходимости `OPENAI_COACH_MODEL`. Supabase предоставляет функции `SUPABASE_URL` и `SUPABASE_SERVICE_ROLE_KEY`. Клиент их не запрашивает, кроме публичного URL проекта.
+4. Разверните функцию с проверкой JWT. Обработчик также сверяет пользователя и подтверждение email. Используйте [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started).
 
 ```sh
 supabase login
 supabase link --project-ref PROJECT_REF
-supabase secrets set --env-file PATH_TO_PRIVATE_SERVER_ENV
-supabase functions deploy guitar-coach --no-verify-jwt
+supabase db push
+supabase functions deploy guitar-coach
 ```
 
-4. Скопируйте `.env.example` в `.env` командой `Copy-Item .env.example .env` в PowerShell или `cp .env.example .env` на macOS. Заполните только `SUPABASE_URL` со схемой HTTPS и `SUPABASE_PUBLISHABLE_KEY` с префиксом `sb_publishable_`. Значения Dart defines доступны в приложении.
-5. Выполните `flutter run --dart-define-from-file=.env`. В профиле включите облачный режим. Проверьте повторную синхронизацию, отказ сервера, ответ преподавателя, возврат к локальной подсказке и удаление тестового профиля. Для сборки добавьте `--dart-define-from-file=.env` к команде сборки. Такой APK получает сетевое разрешение.
+5. Скопируйте `.env.example` в локальный `.env`. Заполните только `SUPABASE_URL` и `SUPABASE_PUBLISHABLE_KEY`. Добавьте `--dart-define-from-file=.env` к `flutter run` или `flutter build apk --release --split-per-abi`. Такой APK получит разрешение на интернет.
+6. В приложении откройте «Профиль» → «Аккаунт». Выберите «Создать» и подтвердите код из письма. Проверьте повторный вход, копирование гостевых занятий, синхронизацию с другого устройства и раздел «Спросить тренера» после включения облачного режима. Для проверки удаления используйте отдельный тестовый аккаунт.
 
 ## iOS и публикация
 

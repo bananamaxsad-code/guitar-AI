@@ -77,11 +77,15 @@ abstract interface class ProgressRepository {
 }
 
 class PreferencesRepo implements ProgressRepository {
+  PreferencesRepo({String? accountId})
+    : key = accountId == null ? 'guitar.v1' : 'guitar.account.$accountId.v1';
+
+  final String key;
   final db = SharedPreferencesAsync();
   @override
-  Future<Json> read() async => jsonDecode(await db.getString('guitar.v1') ?? '{}') as Json;
+  Future<Json> read() async => jsonDecode(await db.getString(key) ?? '{}') as Json;
   @override
-  Future<void> write(Json value) => db.setString('guitar.v1', jsonEncode(value));
+  Future<void> write(Json value) => db.setString(key, jsonEncode(value));
 }
 
 final progressProvider = ChangeNotifierProvider<Progress>(
@@ -97,9 +101,11 @@ class Progress extends ChangeNotifier {
   List<Session> history;
   bool saveError = false;
   Future<void> pending = Future.value();
-  Progress(this.repo, [Json initial = const {}])
+  Progress(this.repo, [Json initial = const {}, this.accountId])
     : prefs = Json.from(initial['prefs'] ?? {}),
       history = [for (final entry in initial['history'] ?? []) Session.from(entry)];
+  final String? accountId;
+
   bool get onboarded => prefs['onboarded'] ?? false;
   bool get english => prefs['english'] ?? false;
   bool get left => prefs['left'] ?? false;
@@ -139,6 +145,28 @@ class Progress extends ChangeNotifier {
     history.insert(0, item);
     if (item.finished) prefs.remove('resume');
     return save();
+  }
+
+  Future<int> importGuest(Progress guest) async {
+    final uid = accountId;
+    if (uid == null || guest.accountId != null) {
+      throw StateError('Import requires a guest profile and a signed-in account');
+    }
+    final ids = history.map((session) => session.id).toSet();
+    var imported = 0;
+    for (final session in guest.history) {
+      final id = const Uuid().v5(uid, session.id);
+      if (ids.add(id)) {
+        history.add(Session.from({...session.toJson(), 'id': id}));
+        imported++;
+      }
+    }
+    if (imported > 0) {
+      history.sort((a, b) => b.date.compareTo(a.date));
+      await save();
+    }
+    if (saveError) throw StateError('Could not save practice history');
+    return imported;
   }
 
   Future<void> reset() {

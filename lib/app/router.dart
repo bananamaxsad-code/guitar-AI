@@ -9,6 +9,7 @@ import '../features/live_practice/live.dart';
 import '../features/tools/tools.dart';
 import '../features/chord_library/library.dart';
 import '../features/profile/profile.dart';
+import '../features/profile/account.dart';
 import '../features/tuner/tuner.dart';
 import '../features/metronome/metronome.dart';
 
@@ -20,8 +21,8 @@ const tabs = [
   ('profile', Icons.person_outline_rounded, Icons.person_rounded),
 ];
 
-GoRouter makeRouter(bool ready) => GoRouter(
-  initialLocation: ready ? '/home' : '/intro',
+GoRouter makeRouter(bool ready, {bool openProfile = false}) => GoRouter(
+  initialLocation: ready ? (openProfile ? '/profile' : '/home') : '/intro',
   routes: [
     GoRoute(path: '/intro', builder: (_, _) => const Onboarding()),
     ShellRoute(
@@ -43,6 +44,7 @@ GoRouter makeRouter(bool ready) => GoRouter(
     ),
     GoRoute(path: '/live/:id', builder: (_, s) => LivePage(course.find(s.pathParameters['id']!))),
     GoRoute(path: '/result/:id', builder: (_, s) => Results(s.pathParameters['id']!)),
+    GoRoute(path: '/account', builder: (_, _) => const AccountPage()),
     GoRoute(path: '/talk', builder: (_, _) => const Conversation()),
     GoRoute(path: '/tuner', builder: (_, _) => const Tuner()),
     GoRoute(path: '/metronome', builder: (_, _) => const Metronome()),

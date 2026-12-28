@@ -294,6 +294,7 @@ class _LivePageState extends State<LivePage> with WidgetsBindingObserver {
     final video = camera?.controller;
     final preview = started && video != null && video.value.isInitialized
         ? CameraView(
+            key: ObjectKey(video),
             camera: video,
             frames: frames,
             observation: (s) => sight = s,

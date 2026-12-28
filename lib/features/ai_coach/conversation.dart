@@ -91,9 +91,10 @@ class _ConversationState extends State<Conversation> with WidgetsBindingObserver
     input.clear();
     FocusScope.of(context).unfocus();
     String? reply;
-    if (Cloud.configured && p.cloud) {
+    final cloud = CloudScope.of(context);
+    if (cloud != null && p.cloud && p.accountId != null && p.accountId == cloud.accountId) {
       try {
-        reply = await Cloud.ask(question!, p);
+        reply = await cloud.ask(question!, p);
       } catch (_) {
         fallback = true;
       }
@@ -123,12 +124,29 @@ class _ConversationState extends State<Conversation> with WidgetsBindingObserver
           const PickLogo(),
           space,
           Expanded(
-            child: Text(c.t(c.p.cloud && Cloud.configured ? 'cloud' : 'offline'), style: style(18)),
+            child: Text(
+              c.t(
+                c.p.cloud && c.p.accountId != null && c.p.accountId == CloudScope.of(c)?.accountId
+                    ? 'cloud'
+                    : 'offline',
+              ),
+              style: style(18),
+            ),
           ),
         ],
       ),
       gap,
-      Hint(c.t('localAdvice')),
+      Hint(
+        c.t(
+          c.p.cloud && c.p.accountId == CloudScope.of(c)?.accountId && c.p.accountId != null
+              ? 'consent'
+              : 'localAdvice',
+        ),
+      ),
+      if (Cloud.configured && !c.p.cloud) ...[
+        small,
+        TextButton(onPressed: () => c.open('account'), child: Text(c.t('account'))),
+      ],
       gap,
       Wrap(
         spacing: 7,

@@ -1,0 +1,16 @@
+project_id = "guitar-ai"
+
+[functions.guitar-coach]
+verify_jwt = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+
+[auth.email.template.confirmation]
+subject = "Guitar AI | Код подтверждения"
+content_path = "./supabase/templates/email-code.html"
+
+[auth.email.template.magic_link]
+subject = "Guitar AI | Код входа"
+content_path = "./supabase/templates/email-code.html"

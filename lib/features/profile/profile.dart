@@ -24,14 +24,6 @@ class Profile extends StatelessWidget {
       ),
     );
     if (yes == true) {
-      if (Cloud.configured && p.prefs['usedCloud'] == true) {
-        try {
-          await Cloud.erase();
-        } catch (_) {
-          if (c.mounted) c.message(c.t('cloudEraseError'));
-          return;
-        }
-      }
       await p.reset();
       if (c.mounted) c.go('/intro');
     }
@@ -46,6 +38,17 @@ class Profile extends StatelessWidget {
     final peak = week.reduce((a, b) => a > b ? a : b);
     final date = DateTime.now();
     return Frame(c.t('profile'), [
+      if (Cloud.configured) ...[
+        Tile(
+          Icons.person_outline_rounded,
+          c.t('account'),
+          sub: p.accountId == CloudScope.of(c)?.accountId
+              ? CloudScope.of(c)?.email ?? c.t('guestProfile')
+              : c.t('guestProfile'),
+          tap: () => c.open('account'),
+        ),
+        gap,
+      ],
       Sheet(
         child: Column(
           children: [
@@ -117,6 +120,17 @@ class Profile extends StatelessWidget {
         ),
       ),
       Section(c.t('mastery')),
+      if (Cloud.configured) ...[
+        Tile(
+          Icons.person_outline_rounded,
+          c.t('account'),
+          sub: p.accountId == CloudScope.of(c)?.accountId
+              ? CloudScope.of(c)?.email ?? c.t('guestProfile')
+              : c.t('guestProfile'),
+          tap: () => c.open('account'),
+        ),
+        gap,
+      ],
       Sheet(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -193,31 +207,6 @@ class Profile extends StatelessWidget {
       Section(c.t('privacy')),
       Hint(c.t('privacyTip')),
       gap,
-      if (Cloud.configured) ...[
-        SwitchListTile(
-          title: Text(c.t('cloud')),
-          value: p.cloud,
-          subtitle: Hint(c.t('consent')),
-          onChanged: (v) {
-            if (v) p.prefs['usedCloud'] = true;
-            p.set('cloud', v);
-          },
-        ),
-        if (p.cloud)
-          Tile(
-            Icons.sync,
-            c.t('sync'),
-            tap: () async {
-              try {
-                await Cloud.sync(p);
-                if (c.mounted) c.message(c.t('synced'));
-              } catch (_) {
-                if (c.mounted) c.message(c.t('network'));
-              }
-            },
-          ),
-        small,
-      ],
       Tile(
         Icons.copy_all_outlined,
         c.t('export'),
@@ -227,7 +216,8 @@ class Profile extends StatelessWidget {
         },
       ),
       small,
-      Tile(Icons.delete_outline_rounded, c.t('wipe'), tone: pink, tap: () => erase(c)),
+      if (p.accountId == null)
+        Tile(Icons.delete_outline_rounded, c.t('wipe'), tone: pink, tap: () => erase(c)),
     ], tab: true);
   }
 }
@@ -265,6 +255,17 @@ class Results extends StatelessWidget {
       small,
       Center(child: Hint(c.titleOf(lesson))),
       gap,
+      if (Cloud.configured) ...[
+        Tile(
+          Icons.person_outline_rounded,
+          c.t('account'),
+          sub: p.accountId == CloudScope.of(c)?.accountId
+              ? CloudScope.of(c)?.email ?? c.t('guestProfile')
+              : c.t('guestProfile'),
+          tap: () => c.open('account'),
+        ),
+        gap,
+      ],
       Sheet(
         child: Column(
           children: [

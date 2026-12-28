@@ -1,9 +1,6 @@
 package studio.guitarai.guitar_ai
 
-import android.graphics.Bitmap
-import android.graphics.Matrix
 import android.util.Log
-import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
@@ -15,6 +12,7 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private var speech: SpeechBridge? = null
     private val worker = Executors.newSingleThreadExecutor()
+    private val converter = HandFrameConverter()
     private var model: HandLandmarker? = null
     private var lastTimestamp = -1L
     private var announced = false
@@ -26,8 +24,14 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "release" -> {
-                        worker.execute { closeModel() }
-                        result.success(null)
+                        worker.execute {
+                            try {
+                                closeModel()
+                                runOnUiThread { result.success(null) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("vision", e.javaClass.simpleName, null) }
+                            }
+                        }
                     }
                     "detect" -> worker.execute {
                         try {
@@ -57,39 +61,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun frame(args: Map<*, *>): Map<String, Any> {
-        val width = args["width"] as Int
-        val height = args["height"] as Int
-        val y = args["y"] as ByteArray
-        val u = args["u"] as ByteArray
-        val v = args["v"] as ByteArray
-        val row = args["row"] as Int
-        val chroma = args["chroma"] as Int
-        val step = args["stride"] as Int
-        val pixels = IntArray(width * height)
-        for (j in 0 until height) {
-            for (i in 0 until width) {
-                val k = (j / 2) * chroma + (i / 2) * step
-                val l = ((y[j * row + i].toInt() and 255) - 16).coerceAtLeast(0) * 298
-                val cb = (u[k].toInt() and 255) - 128
-                val cr = (v[k].toInt() and 255) - 128
-                val r = ((l + 409 * cr + 128) shr 8).coerceIn(0,255)
-                val g = ((l - 100 * cb - 208 * cr + 128) shr 8).coerceIn(0,255)
-                val b = ((l + 516 * cb + 128) shr 8).coerceIn(0,255)
-                pixels[j * width + i] = (255 shl 24) or (r shl 16) or (g shl 8) or b
-            }
-        }
-        val raw = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
-        val matrix = Matrix().apply {
-            postRotate((args["rotation"] as Int).toFloat())
-            if (args["front"] == true) postScale(-1f, 1f)
-        }
-        val bmp = Bitmap.createBitmap(raw, 0, 0, width, height, matrix, false)
-        val thumb = Bitmap.createScaledBitmap(bmp,64,64,true)
-        val small = IntArray(4096)
-        thumb.getPixels(small,0,64,0,0,64,64)
-        val light = ByteArray(4096) { ((small[it] shr 8) and 255).toByte() }
-        thumb.recycle()
-        val mp = BitmapImageBuilder(bmp).build()
+        val (mp, light) = converter.convert(args)
         try {
             val detector = model ?: openModel().also { model = it }
             lastTimestamp = maxOf(lastTimestamp + 1, (args["ms"] as Number).toLong())
@@ -106,16 +78,12 @@ class MainActivity : FlutterActivity() {
             }
             return mapOf("hands" to hands, "grid" to light)
         } finally {
-            try {
-                mp.close()
-            } finally {
-                if (!bmp.isRecycled) bmp.recycle()
-                if (raw !== bmp && !raw.isRecycled) raw.recycle()
-            }
+            mp.close()
         }
     }
 
     private fun closeModel() {
+        converter.clear()
         model?.close()
         model = null
         lastTimestamp = -1L

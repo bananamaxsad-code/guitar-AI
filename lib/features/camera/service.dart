@@ -31,6 +31,8 @@ class NativeDetector implements HandLandmarkDetector {
         'v': planes[2].bytes,
         'chroma': planes[1].bytesPerRow,
         'stride': planes[1].bytesPerPixel ?? 1,
+        'vRow': planes[2].bytesPerRow,
+        'vStride': planes[2].bytesPerPixel ?? 1,
       },
     });
     final grid = map!['grid'] as Uint8List;
@@ -65,11 +67,13 @@ class LocalCamera implements CameraService {
   @override
   CameraController? controller;
   bool closed = false, busy = false, failed = false;
-  int interval = 55, last = -1000, skipped = 0;
+  int last = -1000, skipped = 0;
+  double _averageMs = 45;
   @override
   Future<void> start(bool front, void Function(Vision) onFrame, void Function() onFault) async {
     final list = await availableCameras();
     if (closed) return;
+    if (list.isEmpty) throw StateError('No camera available');
     final direction = front ? CameraLensDirection.front : CameraLensDirection.back;
     final desc = list.firstWhere((c) => c.lensDirection == direction, orElse: () => list.first);
     final mirror = desc.lensDirection == CameraLensDirection.front;
@@ -85,13 +89,15 @@ class LocalCamera implements CameraService {
     await c.startImageStream((image) async {
       final t = nowMs;
       if (closed || failed) return;
+      final interval = (_averageMs * 1.08).round().clamp(38, 90);
       if (busy || t - last < interval) {
         skipped++;
         return;
       }
       last = t;
       busy = true;
-      final degrees = switch (c.value.deviceOrientation) {
+      final orientation = c.value.deviceOrientation;
+      final degrees = switch (orientation) {
         DeviceOrientation.portraitUp => 0,
         DeviceOrientation.landscapeLeft => 90,
         DeviceOrientation.portraitDown => 180,
@@ -101,8 +107,8 @@ class LocalCamera implements CameraService {
       try {
         final v = await detector.infer(image, t, rotation, mirror);
         final elapsed = nowMs - t;
-        interval = elapsed > 85 ? 100 : 55;
-        if (!closed && elapsed < 350) onFrame(v);
+        _averageMs += (elapsed - _averageMs) * .2;
+        if (!closed && elapsed < 350 && c.value.deviceOrientation == orientation) onFrame(v);
       } catch (_) {
         failed = true;
         if (!closed) onFault();

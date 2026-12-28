@@ -88,6 +88,39 @@ void main() {
       await NativeDetector().close();
     }
   }, skip: !Platform.isAndroid);
+  testWidgets('Android luma grid follows camera rotation and front mirror', (tester) async {
+    const width = 8, height = 4;
+    final y = Uint8List.fromList(
+      List.generate(width * height, (i) {
+        final bottom = i ~/ width >= height ~/ 2;
+        final right = i % width >= width ~/ 2;
+        return 30 + (bottom ? 80 : 0) + (right ? 40 : 0);
+      }),
+    );
+    final neutral = Uint8List.fromList(List.filled(width * height ~/ 4, 128));
+    final args = {
+      'width': width,
+      'height': height,
+      'row': width,
+      'chroma': width ~/ 2,
+      'stride': 1,
+      'y': y,
+      'u': neutral,
+      'v': neutral,
+      'front': true,
+      'rotation': 90,
+      'ms': 1,
+    };
+    try {
+      final result = await NativeDetector.channel.invokeMapMethod<String, dynamic>('detect', args);
+      final grid = result!['grid'] as Uint8List;
+      final expected = [30, 110, 70, 150].map((n) => ((n - 16) * 298 + 128) >> 8);
+      expect([grid[0], grid[63], grid[4032], grid[4095]], expected);
+    } finally {
+      await NativeDetector().close();
+    }
+  }, skip: !Platform.isAndroid);
+
   testWidgets('CameraX stream and microphone run together on a permitted device', (tester) async {
     if (!await Permission.camera.isGranted || !await Permission.microphone.isGranted) {
       fail('Grant camera and microphone on the test emulator before running this test.');

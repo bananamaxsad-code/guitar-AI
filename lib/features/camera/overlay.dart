@@ -1,4 +1,5 @@
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../design_system/ui.dart';
 import '../../core/music.dart';
@@ -33,6 +34,8 @@ class _CameraViewState extends State<CameraView> {
   bool marking = false;
   String? warning;
   Object? orientation;
+  Vision? lastFrame;
+  late final preview = RepaintBoundary(child: CameraPreview(widget.camera));
   @override
   void initState() {
     super.initState();
@@ -54,10 +57,17 @@ class _CameraViewState extends State<CameraView> {
 
   void onFrame() {
     final v = widget.frames.value;
+    final previous = lastFrame;
+    lastFrame = v;
+    var changed =
+        v?.lit != previous?.lit ||
+        v?.hands.isNotEmpty == true ||
+        previous?.hands.isNotEmpty == true;
     if (v == null ||
         widget.camera.value.deviceOrientation != orientation ||
         guard?.aligned(v.grid) == false) {
       if (guard != null || marks.isNotEmpty) {
+        changed = true;
         warning = 'moved';
         marking = false;
       }
@@ -67,7 +77,7 @@ class _CameraViewState extends State<CameraView> {
     if (v != null) {
       widget.observation(evidence.inspect(v, guard?.neck, widget.target));
     }
-    setState(() {});
+    if (changed) setState(() {});
   }
 
   void mark(Offset pos, Size size) {
@@ -119,14 +129,16 @@ class _CameraViewState extends State<CameraView> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        CameraPreview(widget.camera),
-                        CustomPaint(
-                          painter: _Overlay(
-                            frame?.hands ?? const [],
-                            guard?.neck,
-                            marks.toList(),
-                            widget.chord,
-                            widget.target,
+                        preview,
+                        RepaintBoundary(
+                          child: CustomPaint(
+                            painter: _Overlay(
+                              frame?.hands ?? const [],
+                              guard?.neck,
+                              marks.toList(),
+                              widget.chord,
+                              widget.target,
+                            ),
                           ),
                         ),
                       ],
@@ -240,5 +252,10 @@ class _Overlay extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Overlay old) => true;
+  bool shouldRepaint(_Overlay old) =>
+      !listEquals(hands, old.hands) ||
+      !identical(neck, old.neck) ||
+      !listEquals(marks, old.marks) ||
+      !identical(chord, old.chord) ||
+      !identical(target, old.target);
 }
