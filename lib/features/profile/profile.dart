@@ -32,18 +32,19 @@ class Profile extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final p = c.p, week = p.week;
+    final cloud = CloudScope.of(c);
     final latest = p.history.where(
       (s) => s.finished && course.find(s.lesson).kind == Exercise.rhythm,
     );
     final peak = week.reduce((a, b) => a > b ? a : b);
     final date = DateTime.now();
     return Frame(c.t('profile'), [
-      if (Cloud.configured) ...[
+      if (cloud != null || Cloud.configured) ...[
         Tile(
           Icons.person_outline_rounded,
           c.t('account'),
-          sub: p.accountId == CloudScope.of(c)?.accountId
-              ? CloudScope.of(c)?.email ?? c.t('guestProfile')
+          sub: p.accountId == cloud?.accountId
+              ? cloud?.email ?? c.t('guestProfile')
               : c.t('guestProfile'),
           tap: () => c.open('account'),
         ),
@@ -120,17 +121,6 @@ class Profile extends StatelessWidget {
         ),
       ),
       Section(c.t('mastery')),
-      if (Cloud.configured) ...[
-        Tile(
-          Icons.person_outline_rounded,
-          c.t('account'),
-          sub: p.accountId == CloudScope.of(c)?.accountId
-              ? CloudScope.of(c)?.email ?? c.t('guestProfile')
-              : c.t('guestProfile'),
-          tap: () => c.open('account'),
-        ),
-        gap,
-      ],
       Sheet(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -255,17 +245,6 @@ class Results extends StatelessWidget {
       small,
       Center(child: Hint(c.titleOf(lesson))),
       gap,
-      if (Cloud.configured) ...[
-        Tile(
-          Icons.person_outline_rounded,
-          c.t('account'),
-          sub: p.accountId == CloudScope.of(c)?.accountId
-              ? CloudScope.of(c)?.email ?? c.t('guestProfile')
-              : c.t('guestProfile'),
-          tap: () => c.open('account'),
-        ),
-        gap,
-      ],
       Sheet(
         child: Column(
           children: [

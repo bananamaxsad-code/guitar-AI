@@ -1,8 +1,10 @@
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guitar_ai/features/ai_coach/cloud.dart';
 import 'package:guitar_ai/features/progress/progress.dart';
+import 'package:guitar_ai/main.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
@@ -36,6 +38,36 @@ class MemoryCodeVerifier implements sb.GotrueAsyncStorage {
 String tokenPart(Json value) => base64Url.encode(utf8.encode(jsonEncode(value))).split('=').first;
 
 void main() {
+  testWidgets('Profile shows one account entry and opens the email code form', (tester) async {
+    final client = (await tester.runAsync(
+      () async => sb.SupabaseClient(
+        'https://project.example.invalid',
+        'sb_publishable_test',
+        authOptions: const sb.AuthClientOptions(autoRefreshToken: false),
+        httpClient: MockClient((_) async => throw StateError('Unexpected network request')),
+      ),
+    ))!;
+    final cloud = Cloud(client);
+    final progress = Progress(MemoryProgress(), {
+      'prefs': {'onboarded': true},
+    });
+    try {
+      await tester.pumpWidget(
+        CloudScope(cloud: cloud, child: guitarApp(progress, openProfile: true)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Аккаунт'), findsOneWidget);
+      await tester.tap(find.text('Аккаунт'));
+      await tester.pumpAndSettle();
+      expect(find.text('Получить код'), findsOneWidget);
+      expect(find.text('Создать'), findsOneWidget);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      cloud.dispose();
+      await tester.runAsync(client.dispose);
+    }
+  });
+
   test('Account namespace preserves guest progress and copies each session once', () async {
     final guest = Progress(MemoryProgress());
     final account = Progress(MemoryProgress(), {}, userId);
