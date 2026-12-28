@@ -3,6 +3,9 @@ project_id = "guitar-ai"
 [functions.guitar-coach]
 verify_jwt = true
 
+[auth]
+additional_redirect_urls = ["studio.guitarai.guitarai://auth/callback"]
+
 [auth.email]
 enable_signup = true
 enable_confirmations = true

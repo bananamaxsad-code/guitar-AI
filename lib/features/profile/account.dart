@@ -17,6 +17,7 @@ class _AccountPageState extends State<AccountPage> {
   String? _message;
   bool _busy = false;
   bool _create = false;
+  bool _useCode = false;
 
   @override
   void dispose() {
@@ -33,6 +34,15 @@ class _AccountPageState extends State<AccountPage> {
     });
     try {
       await task();
+    } on EmailDeliveryIssue catch (issue) {
+      if (mounted) {
+        setState(
+          () => _message = switch (issue) {
+            EmailDeliveryIssue.restricted => 'accountRestricted',
+            EmailDeliveryIssue.rateLimit => 'accountRateLimit',
+          },
+        );
+      }
     } catch (_) {
       if (mounted) setState(() => _message = failure);
     } finally {
@@ -50,7 +60,10 @@ class _AccountPageState extends State<AccountPage> {
       await cloud.requestCode(email, create: _create);
       if (!mounted) return;
       _code.clear();
-      setState(() => _sentTo = email);
+      setState(() {
+        _sentTo = email;
+        _useCode = false;
+      });
     }, 'accountSendFailed');
   }
 
@@ -155,29 +168,37 @@ class _AccountPageState extends State<AccountPage> {
             icon: Icons.mail_outline,
           ),
         ] else ...[
-          Hint('${c.t('accountCodeSent')} $_sentTo'),
+          Text('${c.t('accountCodeSent')} $_sentTo', style: style(16)),
+          small,
+          Hint(c.t('accountOpenLink')),
           gap,
-          TextField(
-            controller: _code,
-            enabled: !_busy,
-            keyboardType: TextInputType.number,
-            autofillHints: const [AutofillHints.oneTimeCode],
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(10),
-            ],
-            decoration: InputDecoration(
-              labelText: c.t('accountCode'),
-              border: const OutlineInputBorder(),
+          if (_useCode) ...[
+            TextField(
+              controller: _code,
+              enabled: !_busy,
+              keyboardType: TextInputType.number,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(10),
+              ],
+              decoration: InputDecoration(
+                labelText: c.t('accountCode'),
+                border: const OutlineInputBorder(),
+              ),
+              onSubmitted: (_) => _verify(cloud),
             ),
-            onSubmitted: (_) => _verify(cloud),
-          ),
-          gap,
-          Primary(
-            c.t('accountVerify'),
-            _busy ? null : () => _verify(cloud),
-            icon: Icons.arrow_forward_rounded,
-          ),
+            gap,
+            Primary(
+              c.t('accountVerify'),
+              _busy ? null : () => _verify(cloud),
+              icon: Icons.arrow_forward_rounded,
+            ),
+          ] else
+            OutlinedButton(
+              onPressed: _busy ? null : () => setState(() => _useCode = true),
+              child: Text(c.t('accountUseCode')),
+            ),
           Wrap(
             children: [
               TextButton(
@@ -197,6 +218,8 @@ class _AccountPageState extends State<AccountPage> {
             ],
           ),
         ],
+        if (cloud.linkFailed && !_busy && _message == null)
+          Hint(c.t('accountLinkFailed'), color: pink),
       ] else ...[
         Sheet(
           child: Row(

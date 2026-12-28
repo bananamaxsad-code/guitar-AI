@@ -15,17 +15,46 @@ class CloudScope extends InheritedNotifier<Cloud> {
       context.dependOnInheritedWidgetOfExactType<CloudScope>()?.notifier;
 }
 
+enum EmailDeliveryIssue implements Exception { restricted, rateLimit }
+
 class Cloud extends ChangeNotifier {
   Cloud(this._api) {
     _authChanges = _api.auth.onAuthStateChange.listen(
-      (_) => notifyListeners(),
-      onError: (Object _) {}, // A transient refresh failure must leave local practice available.
+      (state) {
+        if (state.session != null) linkFailed = false;
+        notifyListeners();
+      },
+      onError: (Object error) {
+        if (error is sb.AuthException && _api.auth.currentSession == null) {
+          linkFailed = true;
+          notifyListeners();
+        }
+      },
     );
   }
 
   static const url = String.fromEnvironment('SUPABASE_URL');
   static const key = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
   static const limit = Duration(seconds: 15);
+  static const emailRedirect = 'studio.guitarai.guitarai://auth/callback';
+  bool linkFailed = false;
+
+  // Only the SDK may exchange the one-use code with the verifier on this device.
+  static bool isEmailCallback(Uri uri) {
+    if (uri.scheme != 'studio.guitarai.guitarai' ||
+        uri.authority != 'auth' ||
+        uri.path != '/callback' ||
+        uri.fragment.isNotEmpty) {
+      return false;
+    }
+    final params = uri.queryParametersAll;
+    final codes = params['code'];
+    return params.length == 1 &&
+        codes != null &&
+        codes.length == 1 &&
+        RegExp(r'^[a-zA-Z0-9._~-]{1,512}$').hasMatch(codes.single);
+  }
+
   static bool get configured {
     final endpoint = Uri.tryParse(url);
     return endpoint != null &&
@@ -48,20 +77,35 @@ class Cloud extends ChangeNotifier {
 
   static Future<Cloud?> initialize() async {
     if (!configured) return null;
+    final storage = _SessionStorage('guitar.auth.${Uri.parse(url).authority}');
     final app = await sb.Supabase.initialize(
       url: url,
       publishableKey: key,
       debug: false,
       authOptions: sb.FlutterAuthClientOptions(
-        detectSessionInUri: false,
-        localStorage: _SessionStorage('guitar.auth.${Uri.parse(url).authority}'),
+        authFlowType: sb.AuthFlowType.pkce,
+        detectSessionInUriPredicate: isEmailCallback,
+        pkceAsyncStorage: storage,
+        localStorage: storage,
       ),
     );
     return Cloud(app.client);
   }
 
-  Future<void> requestCode(String email, {required bool create}) =>
-      _api.auth.signInWithOtp(email: email, shouldCreateUser: create).timeout(limit);
+  Future<void> requestCode(String email, {required bool create}) async {
+    linkFailed = false;
+    try {
+      await _api.auth
+          .signInWithOtp(email: email, shouldCreateUser: create, emailRedirectTo: emailRedirect)
+          .timeout(limit);
+    } on sb.AuthException catch (error) {
+      if (error.code == 'email_address_not_authorized') throw EmailDeliveryIssue.restricted;
+      if (error.statusCode == '429' || error.code == 'over_email_send_rate_limit') {
+        throw EmailDeliveryIssue.rateLimit;
+      }
+      rethrow;
+    }
+  }
 
   Future<void> verifyCode(String email, String code) async {
     await _api.auth.verifyOTP(email: email, token: code, type: sb.OtpType.email).timeout(limit);
@@ -189,7 +233,7 @@ class Cloud extends ChangeNotifier {
   }
 }
 
-class _SessionStorage extends sb.LocalStorage {
+class _SessionStorage extends sb.LocalStorage implements sb.GotrueAsyncStorage {
   _SessionStorage(this._key);
   final String _key;
   final _storage = const FlutterSecureStorage();
@@ -219,4 +263,18 @@ class _SessionStorage extends sb.LocalStorage {
 
   @override
   Future<void> removePersistedSession() => _enqueue(() => _storage.delete(key: _key));
+
+  @override
+  Future<String?> getItem({required String key}) async {
+    await _pending;
+    return _storage.read(key: '$_key.$key');
+  }
+
+  @override
+  Future<void> setItem({required String key, required String value}) =>
+      _enqueue(() => _storage.write(key: '$_key.$key', value: value));
+
+  @override
+  Future<void> removeItem({required String key}) =>
+      _enqueue(() => _storage.delete(key: '$_key.$key'));
 }

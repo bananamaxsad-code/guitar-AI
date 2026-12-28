@@ -12,12 +12,26 @@ create function auth.uid() returns uuid language sql stable as $$
  select current_setting('fixture.uid')::uuid; $$;
 grant usage on schema auth to authenticated;
 insert into auth.users values ('${a}'),('${b}');`);
-for(const f of ['001_initial','002_session_integrity']){
+// Reproduce inherited grants on projects created with permissive defaults.
+await db.exec('alter default privileges in schema public grant all on tables to anon,authenticated;');
+for(const f of ['001_initial','002_session_integrity','003_api_grants']){
   const sql=readFileSync('supabase/migrations/'+f+'.sql','utf8');
   // gen_random_uuid is built into current Postgres.
   await db.exec(sql.replace('create extension if not exists pgcrypto;',''));
 }
-await db.exec(`set role authenticated; set fixture.uid='${a}';
+const grants=await db.query(`select grantee,table_name,privilege_type
+  from information_schema.table_privileges
+  where table_schema='public' and grantee in ('anon','authenticated','PUBLIC')`);
+assert.equal(grants.rows.length,46);
+for(const {grantee,table_name,privilege_type} of grants.rows){
+  assert.equal(grantee,'authenticated');
+  assert.notEqual(table_name,'coach_limits');
+  const catalog=['learning_modules','lessons','lesson_exercises','chords','chord_voicings','achievements'];
+  assert.ok((catalog.includes(table_name)?['SELECT']:['SELECT','INSERT','UPDATE','DELETE']).includes(privilege_type));
+}
+await db.exec('set role anon;');
+await assert.rejects(db.exec('select * from public.profiles'),{code:'42501'});
+await db.exec(`reset role; set role authenticated; set fixture.uid='${a}';
 insert into profiles(id) values ('${a}');
 insert into practice_sessions(id,user_id,lesson_slug) values ('${id}','${a}','meet');
 insert into practice_sessions(id,user_id,lesson_slug) values ('${id}','${a}','meet') on conflict do nothing;

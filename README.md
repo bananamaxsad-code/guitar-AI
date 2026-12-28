@@ -2,9 +2,18 @@
 
 Тренажёр для гитары на русском и английском. Настройте гитару, выберите один из 24 уроков и сыграйте упражнение. Тренер сопоставляет звук с заданием и при наличии камеры учитывает положение пальцев. Начать можно без регистрации и интернета. Все уроки и инструменты доступны каждому.
 
-**[Скачать APK для Android 9+ · ARM64](https://github.com/bananamaxsad-code/guitar-AI/raw/refs/heads/main/dist/GuitarAI-arm64-v8a.apk)** · [32-битный ARM](https://github.com/bananamaxsad-code/guitar-AI/raw/refs/heads/main/dist/GuitarAI-armeabi-v7a.apk) · [Эмулятор x86-64](https://github.com/bananamaxsad-code/guitar-AI/raw/refs/heads/main/dist/GuitarAI-x86_64.apk) · [SHA-256](dist/SHA256SUMS.txt)
+### Скачать Guitar AI 0.2.1 для Android 9+
 
-Версия 0.2.0 ускоряет обработку Android-камеры. APK в репозитории подписаны тестовым ключом и предназначены для офлайн-практики. Сборка с настройками Supabase добавляет аккаунт по коду из письма, синхронизацию истории и облачного тренера. [Результаты тестов](docs/TEST_REPORT.md) · [Подключение сервера](docs/RELEASE_GUIDE.md#аккаунты-и-облачный-тренер)
+| Вариант | Большинство телефонов | 32-битный ARM | Эмулятор |
+|---|---|---|---|
+| С аккаунтом Supabase | **[ARM64](https://github.com/bananamaxsad-code/guitar-AI/raw/refs/heads/main/dist/GuitarAI-online-arm64-v8a.apk)** | [ARMv7](https://github.com/bananamaxsad-code/guitar-AI/raw/refs/heads/main/dist/GuitarAI-online-armeabi-v7a.apk) | [x86-64](https://github.com/bananamaxsad-code/guitar-AI/raw/refs/heads/main/dist/GuitarAI-online-x86_64.apk) |
+| Офлайн без доступа в интернет | [ARM64](https://github.com/bananamaxsad-code/guitar-AI/raw/refs/heads/main/dist/GuitarAI-arm64-v8a.apk) | [ARMv7](https://github.com/bananamaxsad-code/guitar-AI/raw/refs/heads/main/dist/GuitarAI-armeabi-v7a.apk) | [x86-64](https://github.com/bananamaxsad-code/guitar-AI/raw/refs/heads/main/dist/GuitarAI-x86_64.apk) |
+
+У обеих сборок один идентификатор приложения и тестовая подпись. Гостевой режим доступен в каждой. [SHA-256](dist/SHA256SUMS.txt) · [Результаты тестов](docs/TEST_REPORT.md) · [Настройка сервера](docs/RELEASE_GUIDE.md#аккаунты-и-облачный-тренер)
+
+Для первого входа в сетевой сборке выберите «Профиль» → «Аккаунт» → «Создать» → «Получить письмо». Откройте ссылку из последнего письма на том же телефоне. История гостя копируется с вашего согласия. Синхронизация запускается вручную.
+
+**Ограничения тестового сервера.** Встроенная почта Supabase доставляет письма только участникам проекта. Для остальных адресов нужен [собственный SMTP](https://supabase.com/docs/guides/auth/auth-smtp). Облачные ответы требуют ключа OpenAI на сервере и согласия в аккаунте. При недоступности сервера тренер показывает локальную подсказку. Камера и микрофон обрабатываются на устройстве.
 
 <p align="center">
   <img src="docs/emulator-home.png" width="31%" alt="План на сегодня">

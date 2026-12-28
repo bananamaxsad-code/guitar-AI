@@ -38,13 +38,38 @@ class MemoryCodeVerifier implements sb.GotrueAsyncStorage {
 String tokenPart(Json value) => base64Url.encode(utf8.encode(jsonEncode(value))).split('=').first;
 
 void main() {
-  testWidgets('Profile shows one account entry and opens the email code form', (tester) async {
+  test('Only a single PKCE code at the registered callback is accepted', () {
+    const url = Cloud.emailRedirect;
+    expect(Cloud.isEmailCallback(Uri.parse('$url?code=abc-123')), isTrue);
+    for (final input in [
+      url,
+      '$url?code=',
+      '$url?code=a&code=b',
+      '$url?code=123#access_token=other',
+      '$url#access_token=other',
+      '$url?code=a&next=other',
+      '$url/other?code=a',
+      'studio.guitarai.guitarai://elsewhere/callback?code=a',
+      'studio.guitarai.guitarai://evil@auth/callback?code=a',
+      'https://auth/callback?code=a',
+    ]) {
+      expect(Cloud.isEmailCallback(Uri.parse(input)), isFalse, reason: input);
+    }
+  });
+
+  testWidgets('Profile opens one sign-in form with a link and optional code', (tester) async {
     final client = (await tester.runAsync(
       () async => sb.SupabaseClient(
         'https://project.example.invalid',
         'sb_publishable_test',
-        authOptions: const sb.AuthClientOptions(autoRefreshToken: false),
-        httpClient: MockClient((_) async => throw StateError('Unexpected network request')),
+        authOptions: sb.AuthClientOptions(
+          autoRefreshToken: false,
+          pkceAsyncStorage: MemoryCodeVerifier(),
+        ),
+        httpClient: MockClient((req) async {
+          expect(req.url.path, '/auth/v1/otp');
+          return http.Response('{}', 200, headers: {'content-type': 'application/json'});
+        }),
       ),
     ))!;
     final cloud = Cloud(client);
@@ -59,8 +84,20 @@ void main() {
       expect(find.text('Аккаунт'), findsOneWidget);
       await tester.tap(find.text('Аккаунт'));
       await tester.pumpAndSettle();
-      expect(find.text('Получить код'), findsOneWidget);
-      expect(find.text('Создать'), findsOneWidget);
+      expect(find.text('Получить письмо'), findsOneWidget);
+      await tester.tap(find.text('Создать'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText), email);
+      await tester.tap(find.text('Получить письмо'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Откройте ссылку'), findsOneWidget);
+      expect(find.byType(EditableText), findsNothing);
+      await tester.tap(find.text('Ввести код из письма'));
+      await tester.pumpAndSettle();
+      expect(find.text('Подтвердить код'), findsOneWidget);
+      await tester.tap(find.text('Изменить почту'));
+      await tester.pumpAndSettle();
+      expect(find.text('Получить письмо'), findsOneWidget);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       cloud.dispose();
@@ -95,7 +132,38 @@ void main() {
     expect(guest.history, hasLength(1));
   });
 
-  test('Email OTP, owner check, cloud consent and local sign-out', () async {
+  test('Delivery limits and team-only emails give distinct errors', () async {
+    for (final (status, code, issue) in [
+      (403, 'email_address_not_authorized', EmailDeliveryIssue.restricted),
+      (429, 'over_email_send_rate_limit', EmailDeliveryIssue.rateLimit),
+    ]) {
+      final client = sb.SupabaseClient(
+        'https://project.example.invalid',
+        'sb_publishable_test',
+        authOptions: sb.AuthClientOptions(
+          autoRefreshToken: false,
+          pkceAsyncStorage: MemoryCodeVerifier(),
+        ),
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({'code': code, 'message': 'delivery failed'}),
+            status,
+            headers: {'content-type': 'application/json', 'x-supabase-api-version': '2024-01-01'},
+          ),
+        ),
+      );
+      final cloud = Cloud(client);
+      try {
+        await expectLater(cloud.requestCode(email, create: true), throwsA(issue));
+        expect(cloud.accountId, isNull);
+      } finally {
+        cloud.dispose();
+        await client.dispose();
+      }
+    }
+  });
+
+  test('Email link, OTP, owner check, cloud consent and local sign-out', () async {
     final expires = DateTime.now().add(const Duration(hours: 1));
     final jwt = [
       tokenPart({'alg': 'HS256', 'typ': 'JWT'}),
@@ -117,11 +185,21 @@ void main() {
         switch (req.url.path) {
           case '/auth/v1/otp':
             expect(body['email'], email);
+            expect(req.url.queryParameters['redirect_to'], Cloud.emailRedirect);
+            expect(body['code_challenge_method'], 's256');
+            expect(body['code_challenge'], isNotEmpty);
             createUserValues.add(body['create_user'] as bool);
             return http.Response('{}', 200, headers: {'content-type': 'application/json'});
+          case '/auth/v1/token':
           case '/auth/v1/verify':
-            expect(body, containsPair('type', 'email'));
-            expect(body, containsPair('token', '123456'));
+            if (req.url.path.endsWith('token')) {
+              expect(req.url.queryParameters['grant_type'], 'pkce');
+              expect(body['auth_code'], 'code-one');
+              expect(body['code_verifier'], isNotEmpty);
+            } else {
+              expect(body, containsPair('type', 'email'));
+              expect(body, containsPair('token', '123456'));
+            }
             return http.Response(
               jsonEncode({
                 'access_token': jwt,
@@ -165,6 +243,14 @@ void main() {
       await client.dispose();
     });
     await cloud.requestCode(email, create: true);
+    await client.auth.getSessionFromUrl(Uri.parse('${Cloud.emailRedirect}?code=code-one'));
+    expect(cloud.accountId, userId);
+    await cloud.signOut();
+    expect(cloud.accountId, isNull);
+    await expectLater(
+      client.auth.getSessionFromUrl(Uri.parse('${Cloud.emailRedirect}?code=code-one')),
+      throwsA(isA<sb.AuthException>()),
+    );
     await cloud.requestCode(email, create: false);
     expect(createUserValues, [true, false]);
     await cloud.verifyCode(email, '123456');

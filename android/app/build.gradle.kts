@@ -17,7 +17,13 @@ val withCloud = defines.any { it.startsWith("SUPABASE_URL=https://") } &&
     defines.any { it.startsWith("SUPABASE_PUBLISHABLE_KEY=sb_publishable_") }
 
 android {
-    if (!withCloud) sourceSets.getByName("release").manifest.srcFile("src/offline/AndroidManifest.xml")
+    if (withCloud) {
+        sourceSets.matching { it.name in setOf("release", "profile", "debug") }.all {
+            manifest.srcFile("src/online/AndroidManifest.xml")
+        }
+    } else {
+        sourceSets.getByName("release").manifest.srcFile("src/offline/AndroidManifest.xml")
+    }
     namespace = "studio.guitarai.guitar_ai"
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
